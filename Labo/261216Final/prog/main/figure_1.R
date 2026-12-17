@@ -1,7 +1,7 @@
 #!/usr/bin/env Rscript
 # Figure 1: land use.
 #   a: global land use 2020-2100 in BAU, PROT, MITI and MITI_PROT (AIM-PLUM, world).
-#   b: regional land-use change 2020-2100 in BAU, MITI and MITI_PROT, in % of the region's land in 2020.
+#   b: land-use change 2020-2100 of the world and the regions in BAU, MITI and MITI_PROT, in % of the land in 2020.
 #   c: land used for protection and land CDR in 2100 by region (MITI_PROT minus BAU), in % of the region's land.
 # Definitions (AIM-PLUM IAMC variables):
 #   planted forest = Lan_Cov_Frs_Aff_and_Ref (afforestation and reforestation),
@@ -63,7 +63,7 @@ panel_a <- ggplot(global_land, aes(year, area_mha, colour = scenario, linetype =
 regional_classes <- c("Food cropland", "Fallow cropland", "Bioenergy cropland", "Pasture", "Natural forest",
                       "Planted forest", "Other natural land", "Built-up area")
 regional_land <- land %>%
-  filter(geography %in% names(r10_labels), scenario %in% c("BAU", "MITI", "MITI_PROT"), year %in% c(2020, 2100)) %>%
+  filter(geography %in% c("WLD", names(r10_labels)), scenario %in% c("BAU", "MITI", "MITI_PROT"), year %in% c(2020, 2100)) %>%
   transmute(scenario, geography, year, total_land = Lan_Cov,
             `Food cropland` = Lan_Cov_Cro_Non_Ene_Cro,
             `Fallow cropland` = Lan_Cov_Cro - Lan_Cov_Cro_Non_Ene_Cro - Lan_Cov_Cro_Ene_Cro_2nd_gen,
@@ -77,7 +77,7 @@ regional_land <- land %>%
   group_by(scenario, geography, land_class) %>%
   summarise(change_pct_land = 100 * (area[year == 2100] - area[year == 2020]) / total_land[year == 2020], .groups = "drop") %>%
   mutate(scenario = factor(scenario, levels = c("BAU", "MITI", "MITI_PROT")),
-         region = factor(unname(r10_labels[geography]), levels = unname(r10_labels)),
+         region = factor(unname(c(WLD = "World", r10_labels)[geography]), levels = c("World", unname(r10_labels))),
          # In the stacked bars, earlier factor levels sit further from zero, so planted forest is placed before natural
          # forest to stack it on top; the legend keeps the order of regional_classes.
          land_class = factor(land_class, levels = c("Food cropland", "Fallow cropland", "Bioenergy cropland", "Pasture",
@@ -93,7 +93,7 @@ panel_b <- ggplot(regional_land, aes(scenario, change_pct_land, fill = land_clas
   scale_fill_manual(values = regional_colours, breaks = regional_classes, name = NULL) +
   labs(x = NULL, y = "Land-use change 2020–2100\n(% of regional land)") +
   panel_theme + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1, size = 10.5),
-                      strip.text = element_text(face = "bold", size = 10.5), strip.clip = "off") +
+                      strip.text = element_text(face = "bold", size = 10), strip.clip = "off") +
   guides(fill = guide_legend(nrow = 2))
 
 # Panel c: land for protection and land CDR by region, MITI_PROT vs BAU ---------------------
@@ -115,13 +115,14 @@ panel_c <- ggplot(policy_land %>%
                     mutate(use = factor(use, levels = c("Planted forest", "Bioenergy cropland", "Added protected area"))),
                   aes(share, region, fill = use)) +
   geom_col(width = 0.7) +
+  scale_y_discrete(labels = function(x) sub("Reforming economies", "Reforming\neconomies", x)) +
   scale_fill_manual(values = c(`Added protected area` = "#7B3294", `Bioenergy cropland` = "#D55E00", `Planted forest` = "#1B9E77"),
                     breaks = c("Added protected area", "Bioenergy cropland", "Planted forest"), name = NULL) +
   labs(x = "Land for protection and\nland CDR (% of regional\nland, MITI_PROT vs BAU)", y = NULL) +
   panel_theme + theme(panel.grid.major.y = element_blank(), panel.grid.major.x = element_line(colour = "grey90", linewidth = 0.3)) +
   guides(fill = guide_legend(ncol = 1))
 
-figure_1 <- panel_a / ((panel_b | panel_c) + plot_layout(widths = c(2.7, 1))) +
-  plot_layout(heights = c(1, 1.25)) + plot_annotation(tag_levels = "a")
-save_main_figure(figure_1, "figure_1", 14, 9.5)
+figure_1 <- panel_a / ((panel_b | panel_c) + plot_layout(widths = c(3, 0.95))) +
+  plot_layout(heights = c(1, 1.7)) + plot_annotation(tag_levels = "a")
+save_main_figure(figure_1, "figure_1", 14, 11.2)
 print(as.data.frame(policy_land %>% select(region, `Added protected area`, `Bioenergy cropland`, `Planted forest`, total)), digits = 3)

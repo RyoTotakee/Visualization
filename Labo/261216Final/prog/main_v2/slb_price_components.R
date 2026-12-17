@@ -1,0 +1,6 @@
+source("prog/main/main_common.R")
+sc <- c(BAU = "SSP2_BaU_NoCC_LandInt_global2")
+yrs <- as.character(c(2020, 2030, 2040, 2050, 2060, 2070, 2080, 2090, 2100))
+v <- c("pc_load", "pcdom_load", "pcimp_load", "pb_load", "pp_load", "pm_load", "qd_load", "qs_load", "qm_load", "qe_load")
+x <- bind_rows(lapply(v, function(s) tryCatch(read_gdx_filtered(alpha_file, s, list(unname(sc), "mlk", "SLB", yrs), c("scenario", "c", "cty", "year")) %>% mutate(v = s), error = function(e) NULL)))
+print(as.data.frame(x %>% select(v, year, value) %>% pivot_wider(names_from = year, values_from = value)), digits = 3)

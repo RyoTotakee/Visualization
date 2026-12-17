@@ -1,0 +1,6 @@
+source("prog/main/main_common.R")
+r10 <- read_country_r10()
+cty <- as.character(rgdx.set(alpha_file, "cty")[[1]])
+um <- setdiff(cty, r10$country)
+m <- read_agmip("AGMIP", "MITI", um, c("POPT", "PROD"), c("TOT", "CRP"), c("million", "1000 t DM")) %>% filter(value != 0)
+print(m %>% select(region, variable, value) %>% as.data.frame)

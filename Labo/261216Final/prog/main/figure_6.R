@@ -1,17 +1,20 @@
 #!/usr/bin/env Rscript
-# Figure 6: land scarcity and the objectives of mitigation and protection under food policies and low land CDR,
-# world, 2100 (CO2: cumulative 2020-2100).
-#   a: cropland rent, AIM-ALPHA cropland price (plCro_load, USD/ha) by basin and country weighted by the BAU cropland
+# Figure 6: land use, land scarcity and the objectives of mitigation and protection under food policies and low land
+# CDR, world, 2100 (a: 2020-2100; CO2: cumulative 2020-2100).
+#   a: change in world land by class from 2020 to 2100 of each scenario (AIM-PLUM World, WLD): food cropland
+#      (excluding fallow), fallow cropland, bioenergy cropland, pasture, planted forest, natural forest (forest excluding
+#      planted forest) and other natural land. Increases are stacked above zero and decreases below; each bar sums to
+#      zero because world land is constant (built-up area does not change and is not drawn).
+#   b: cropland rent, AIM-ALPHA cropland price (plCro_load, USD/ha) by basin and country weighted by the BAU cropland
 #      area in 2100 (qlCro_load), BAU = 100.
-#   b: carbon price, AIM-Hub Prc_Car (USD/t CO2).
 #   c: CO2 removal: planted forest from AIM-PLUM (- Emi_CO2_Lan_Use_Flo_Neg_Seq_Aff) and BECCS (Car_Rem_Bio_wit_CCS),
 #      DACCS (Car_Rem_Dir_Air_Cap_wit_CCS), enhanced weathering (Car_Rem_Enh_Wea), biochar (Car_Rem_Bio) and soil
 #      carbon (Car_Rem_Soi_Car_Seq) from AIM-Hub.
 #   d: gross land-use change CO2 emissions, AIM-PLUM Emi_CO2_Lan_Use_Flo_Pos_Emi_Lan_Use_Cha.
-#   e: biodiversity intactness index (BII, area-weighted world aggregate, x 100).
-#   f: food intake, AgMIP total food (tot) of AIM-ALPHA, kcal per capita per day.
+#   e: carbon price, AIM-Hub Prc_Car (USD/t CO2).
+#   f: biodiversity intactness index (BII, area-weighted world aggregate, x 100).
 # Cumulative values are trapezoidal integrals over 2020-2100 at ten-year steps; the planted-forest removal has no
-# record in 2020 (a zero is not stored) and is set to 0 there. Solid line in a: BAU.
+# record in 2020 (a zero is not stored) and is set to 0 there. Solid line in b: BAU.
 #   DATA_VERSION=261215 Rscript prog/main/figure_6.R
 source(file.path(dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)))), "main_common.R"))
 theme_set(theme_classic(base_size = 13.5))
@@ -89,9 +92,9 @@ single <- bind_rows(
   inputs %>% filter(variable == "cropland_rent") %>% mutate(value = 100 * value / value[key == "BAU"]),
   inputs %>% filter(variable == "Prc_Car", year == 2100),
   flows %>% filter(variable == "Emi_CO2_Lan_Use_Flo_Pos_Emi_Lan_Use_Cha"),
-  inputs %>% filter(variable %in% c("BII", "food_intake"))
+  inputs %>% filter(variable == "BII")
 ) %>% select(key, variable, value)
-stopifnot(nrow(single) == 5 * length(keys), all(is.finite(single$value)), nrow(removal) == 6 * length(keys))
+stopifnot(nrow(single) == 4 * length(keys), all(is.finite(single$value)), nrow(removal) == 6 * length(keys))
 write_csv(bind_rows(single, removal %>% transmute(key, variable = paste("removal", source), value)),
           file.path(main_data_dir, "figure_6.csv"))
 
@@ -118,25 +121,52 @@ bar_panel <- function(variable_name, y_label, limits = NULL) {
   p
 }
 range_of <- function(variable_name, margin) range(single$value[single$variable == variable_name]) + c(-margin, margin)
-panel_a <- bar_panel("cropland_rent", "Cropland rent\n(BAU = 100)") +
+land_variables <- c("Lan_Cov_Cro", "Lan_Cov_Cro_Non_Ene_Cro", "Lan_Cov_Cro_Ene_Cro_2nd_gen", "Lan_Cov_Pst", "Lan_Cov_Frs",
+                    "Lan_Cov_Frs_Aff_and_Ref", "Lan_Cov_Oth_Nat_Lan", "Lan_Cov_Bui_Are")
+# Built-up area is the same in every year and scenario, so its change (zero) is checked but not drawn.
+land_classes <- c(`Food cropland` = "#D8A300", `Fallow cropland` = "#F0D77A", `Bioenergy cropland` = "#D55E00", Pasture = "#80B1D3",
+                  `Planted forest` = "#1B9E77", `Natural forest` = "#00441B", `Other natural land` = "#A1D076")
+land_change <- read_plum(keys, "WLD", land_variables, c(2020, 2100)) %>%
+  pivot_wider(names_from = variable, values_from = value) %>%
+  mutate(across(all_of(land_variables), ~ coalesce(.x, 0))) %>%
+  transmute(key = scenario, year,
+            `Food cropland` = Lan_Cov_Cro_Non_Ene_Cro,
+            `Fallow cropland` = Lan_Cov_Cro - Lan_Cov_Cro_Non_Ene_Cro - Lan_Cov_Cro_Ene_Cro_2nd_gen,
+            `Bioenergy cropland` = Lan_Cov_Cro_Ene_Cro_2nd_gen, Pasture = Lan_Cov_Pst,
+            `Planted forest` = Lan_Cov_Frs_Aff_and_Ref, `Natural forest` = Lan_Cov_Frs - Lan_Cov_Frs_Aff_and_Ref,
+            `Other natural land` = Lan_Cov_Oth_Nat_Lan, `Built-up area` = Lan_Cov_Bui_Are) %>%
+  pivot_longer(-c(key, year), names_to = "class", values_to = "area") %>%
+  pivot_wider(names_from = year, values_from = area) %>%
+  transmute(key, class, value = `2100` - `2020`)
+stopifnot(all(abs(land_change %>% group_by(key) %>% summarise(sum = sum(value)) %>% pull(sum)) < 1e-3),
+          all(abs(land_change$value[land_change$class == "Built-up area"]) < 1e-3))
+land_change <- filter(land_change, class != "Built-up area")
+write_csv(land_change, file.path(main_data_dir, "figure_6a.csv"))
+panel_a <- ggplot(label_scenarios(land_change) %>% mutate(class = factor(class, levels = rev(names(land_classes)))),
+                  aes(scenario, value, fill = class)) +
+  geom_col(width = 0.65, colour = "white", linewidth = 0.2) +
+  geom_hline(yintercept = 0, colour = "grey30", linewidth = 0.4) +
+  scale_fill_manual(values = land_classes, breaks = names(land_classes), name = NULL) +
+  labs(x = NULL, y = "Change in world land,\n2020-2100 (Mha)") +
+  figure_theme +
+  theme(legend.position = "bottom", legend.key.size = unit(4.4, "mm"), legend.text = element_text(size = 11.5)) +
+  guides(fill = guide_legend(nrow = 3))
+panel_b <- bar_panel("cropland_rent", "Cropland rent\n(BAU = 100)") +
   geom_hline(yintercept = 100, colour = "grey40", linewidth = 0.3)
-panel_b <- bar_panel("Prc_Car", "Carbon price\n(USD/t CO2)")
 removal_colours <- c(DACCS = "#7F7F7F", `Enhanced weathering` = "#BAB0AC", `Soil carbon` = "#8E6BB0",
                      Biochar = "#EDC948", BECCS = "#E39150", `Planted forest` = "#1B9E77")
 panel_c <- ggplot(label_scenarios(removal) %>% mutate(source = factor(source, levels = rev(names(removal_colours)))),
                   aes(scenario, value, fill = source)) +
   geom_col(width = 0.65) +
   scale_fill_manual(values = removal_colours, breaks = names(removal_colours), name = NULL,
-                    labels = function(x) sub("Planted forest", "Planted\nforest", sub("Enhanced weathering", "Enhanced\nweathering", x))) +
+                    labels = function(x) x) +
   labs(x = NULL, y = "CO2 removal (Gt CO2)") +
   figure_theme +
-  theme(legend.position = "inside", legend.position.inside = c(0, .99), legend.justification = c(0, 1),
-        legend.background = element_blank(), legend.key.size = unit(4.2, "mm"), legend.text = element_text(size = 9.5),
-        legend.key.spacing.y = unit(1.6, "mm")) +
-  guides(fill = guide_legend(ncol = 1))
+  theme(legend.position = "bottom", legend.key.size = unit(4.4, "mm"), legend.text = element_text(size = 11.5)) +
+  guides(fill = guide_legend(ncol = 2))
 panel_d <- bar_panel("Emi_CO2_Lan_Use_Flo_Pos_Emi_Lan_Use_Cha", "Land-use change CO2\nemissions (Gt CO2)")
-panel_e <- bar_panel("BII", "BII", limits = range_of("BII", 0.15))
-panel_f <- bar_panel("food_intake", "Food intake\n(kcal per capita per day)", limits = range_of("food_intake", 40))
+panel_e <- bar_panel("Prc_Car", "Carbon price\n(USD/t CO2)")
+panel_f <- bar_panel("BII", "BII", limits = range_of("BII", 0.15))
 
 figure_6 <- (panel_a | panel_b | panel_c) / (panel_d | panel_e | panel_f) + plot_annotation(tag_levels = "a")
 save_main_figure(figure_6, "figure_6", 15, 9.4)

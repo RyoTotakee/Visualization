@@ -77,11 +77,14 @@ read_basin_keys <- function() {
               geography = paste(ISO_A3, Basin, sep = "_")) %>%
     distinct()
 }
-# Country-to-R10 mapping of AIM-ALPHA (each country belongs to one R10 region).
+# Country-to-R10 mapping of AIM-ALPHA (each country belongs to one R10 region). The mapping of the data versions up to
+# 261215 has no R10 region for ALB and CZE (Europe) or for ATG, LCA and VCT (Latin America); these countries are added.
 read_country_r10 <- function() {
   rgdx.set(agmip_file, "cty_reg_map") %>%
     transmute(country = as.character(cty), r10 = as.character(reg)) %>%
     filter(grepl("^R10", r10)) %>%
+    bind_rows(tibble(country = c("ALB", "CZE", "ATG", "LCA", "VCT"),
+                     r10 = c("R10EUROPE", "R10EUROPE", "R10LATIN_AM", "R10LATIN_AM", "R10LATIN_AM"))) %>%
     distinct(country, .keep_all = TRUE)
 }
 # AIM-PLUM variables by country: the sum over the basins of each country.

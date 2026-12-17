@@ -11,7 +11,9 @@
 #         protected area, for countries above and below the median land-CDR share under MITI. Lines are weighted
 #         least-squares fits (weights: MITI crop production, crop consumption and population) with R^2 and p of the slope.
 #         Crop production, consumption and net exports: AgMIP CRP, dry matter; food intake: AgMIP total food (tot),
-#         kcal per capita per day; population: AgMIP TOT.
+#         kcal per capita per day; population: AgMIP TOT. Each panel uses the countries with a non-zero denominator of
+#         its indicator in MITI (c: crop production, d: crop consumption, e: food intake); the median land-CDR share is
+#         taken over all countries with land and population.
 #   DATA_VERSION=261215 Rscript prog/main/figure_4.R
 source(file.path(dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)))), "main_common.R"))
 theme_set(theme_classic(base_size = 13.5))
@@ -127,15 +129,18 @@ top <- (panel_a | panel_b) + plot_layout(widths = c(1.35, 1.9), guides = "collec
 
 # Panels c-e: country responses to protection under mitigation ------------------------------------
 
-# Countries with crop production and consumption in MITI and with land in AIM-PLUM.
+# Countries with land in AIM-PLUM and population in AIM-ALPHA; an indicator is missing where its denominator is zero.
 country <- read_csv(country_cache, show_col_types = FALSE) %>%
-  filter(total_land_MITI > 0, production_MITI > 1e-8, consumption_MITI > 1e-8) %>%
+  filter(total_land_MITI > 0, population_MITI > 0) %>%
   mutate(cdr_share_pct = 100 * (bioenergy_MITI + planted_forest_MITI) / total_land_MITI,
          protection_added_pp = 100 * (protected_MITI_PROT - protected_MITI) / total_land_MITI,
-         production_change_pct = 100 * (production_MITI_PROT / production_MITI - 1),
-         import_dependence_change_pp = 100 * (-net_exports_MITI_PROT / consumption_MITI_PROT + net_exports_MITI / consumption_MITI),
-         food_intake_change_pct = 100 * (food_intake_MITI_PROT / food_intake_MITI - 1))
-stopifnot(all(is.finite(as.matrix(select(country, ends_with("_change_pct"), ends_with("_change_pp"))))))
+         production_change_pct = if_else(production_MITI > 1e-8, 100 * (production_MITI_PROT / production_MITI - 1), NA_real_),
+         import_dependence_change_pp = if_else(consumption_MITI > 1e-8 & consumption_MITI_PROT > 1e-8,
+                                               100 * (-net_exports_MITI_PROT / consumption_MITI_PROT + net_exports_MITI / consumption_MITI),
+                                               NA_real_),
+         food_intake_change_pct = if_else(food_intake_MITI > 0, 100 * (food_intake_MITI_PROT / food_intake_MITI - 1), NA_real_))
+stopifnot(all(is.finite(country$cdr_share_pct)), all(is.finite(country$protection_added_pp)),
+          all(is.finite(na.omit(as.matrix(select(country, ends_with("_change_pct"), ends_with("_change_pp")))))))
 cdr_median <- median(country$cdr_share_pct)
 groups <- c(high = sprintf("Land CDR > %.1f%% of land", cdr_median), low = sprintf("Land CDR ≤ %.1f%% of land", cdr_median))
 group_colours <- setNames(c("#D55E00", "#7A7A7A"), unname(groups))
@@ -148,7 +153,7 @@ fit_text <- function(data) {
   sprintf("R² = %.2f, p %s", summary(fit)$r.squared, ifelse(p < 0.001, "< 0.001", sprintf("= %.3f", p)))
 }
 country_panel <- function(y, y_label, weight) {
-  data <- country %>% mutate(x = protection_added_pp, y = .data[[y]], weight = .data[[weight]])
+  data <- country %>% mutate(x = protection_added_pp, y = .data[[y]], weight = .data[[weight]]) %>% filter(!is.na(y))
   stats <- data %>% group_by(group) %>% group_modify(~ tibble(label = fit_text(.x))) %>% ungroup() %>%
     mutate(label = paste0(group, ": ", label), row = as.integer(group))
   ggplot(data, aes(x, y, colour = group)) +
@@ -177,7 +182,7 @@ weights <- c(production_change_pct = "production_MITI", import_dependence_change
 for (v in names(weights)) {
   w <- weights[[v]]
   for (g in levels(country$group)) {
-    d <- filter(country, group == g)
+    d <- filter(country, group == g, !is.na(.data[[v]]))
     fit <- lm(d[[v]] ~ d$protection_added_pp, weights = d[[w]])
     cat(sprintf("%-28s %-26s n=%d slope=%.3f R2=%.2f p=%.2g\n", v, g, nrow(d), coef(fit)[2], summary(fit)$r.squared,
                 summary(fit)$coefficients[2, 4]))

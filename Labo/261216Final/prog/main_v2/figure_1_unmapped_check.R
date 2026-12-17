@@ -1,0 +1,6 @@
+source("prog/main/main_common.R")
+r10 <- read_country_r10()
+x <- read_csv(file.path(main_data_dir, "figure_1_plum_land_country.csv"), show_col_types = FALSE)
+u <- x %>% filter(!country %in% r10$country, variable == "Lan_Cov", year == 2020, scenario == "BAU")
+print(u %>% arrange(desc(value)) %>% as.data.frame)
+cat("total land of unmapped countries:", sum(u$value), "Mha; world PLUM countries:", sum(x$value[x$variable == "Lan_Cov" & x$year == 2020 & x$scenario == "BAU"]), "\n")

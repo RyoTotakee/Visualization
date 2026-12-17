@@ -1,8 +1,8 @@
 #!/usr/bin/env Rscript
 # Figure 3: crop yields and production.
 #   a, b: basin yield change of food crops in 2100 (a: MITI - BAU, b: MITI_PROT - MITI). The basin yield is the mean of
-#         the crop yields (t/ha, yldBas_load) weighted by the BAU physical area of each crop (qlBas_load); basins whose
-#         cropland is below 1 % of their land in BAU 2020 (qlCro_load / qlTot_load) are white.
+#         the crop yields (t/ha, yldBas_load) weighted by the BAU physical area of each crop (qlBas_load); basins without
+#         food-crop area in BAU are white.
 #   c:    world crop production split into harvested area and effective yield (AgMIP CRP, dry matter), MITI - BAU and
 #         MITI_PROT - BAU.
 #   d:    the same split by R10 region, MITI - BAU and MITI_PROT - MITI.
@@ -30,9 +30,7 @@ if (!file.exists(basin_cache)) {
       mutate(scenario = names(scenario_names)[match(scenario, scenario_names)], variable = symbol)
   }
   bind_rows(read_basin("yldBas_load", keys, 2100, food_crops),
-            read_basin("qlBas_load", keys, 2100, food_crops),
-            read_basin("qlCro_load", "BAU", 2020),
-            read_basin("qlTot_load", "BAU", 2020)) %>%
+            read_basin("qlBas_load", keys, 2100, food_crops)) %>%
     filter(value != 0) %>%
     write_csv(basin_cache)
 }
@@ -57,18 +55,10 @@ basin_yield <- crops_wide %>%
   summarise(mitigation = 100 * (sum(area_BAU * yield_MITI) / sum(area_BAU * yield_BAU) - 1),
             protection_under_mitigation = 100 * (sum(area_BAU * yield_MITI_PROT) / sum(area_BAU * yield_MITI) - 1),
             .groups = "drop")
-cropland_share <- basin_raw %>%
-  filter(variable %in% c("qlCro_load", "qlTot_load")) %>%
-  select(basin, country, variable, value) %>%
-  pivot_wider(names_from = variable, values_from = value, values_fill = 0) %>%
-  transmute(basin, country, cropland_share_pct = 100 * qlCro_load / qlTot_load)
 basins <- st_read(file.path(data_dir, "Basin_Boundary", "Basin_Boundary.shp"), quiet = TRUE) %>%
   transmute(country = as.character(ISO_A3), basin = as.character(Basin))
 map_data <- basins %>%
-  left_join(basin_yield, by = c("basin", "country")) %>%
-  left_join(cropland_share, by = c("basin", "country")) %>%
-  mutate(shown = coalesce(cropland_share_pct >= 1, FALSE),
-         across(c(mitigation, protection_under_mitigation), ~ if_else(shown, .x, NA_real_)))
+  left_join(basin_yield, by = c("basin", "country"))
 write_csv(st_drop_geometry(map_data), file.path(main_data_dir, "figure_3ab.csv"))
 world <- rnaturalearth::ne_countries(scale = "small", returnclass = "sf") %>% filter(iso_a3 != "ATA")
 map_panel <- function(variable, title) {

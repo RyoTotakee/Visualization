@@ -3,7 +3,7 @@
 # (MITI_PROT - MITI, 2100), from the AIM-PLUM 0.5-degree land-cover maps.
 #   a: grid cells where food cropland changes by more than 1 percentage point of the cell area. Cells where it increases
 #      are blue. Cells where it decreases take the colour of the class with the largest increase in the cell:
-#      bioenergy cropland, planted forest, protected natural land, pasture, or other land (restored or abandoned land
+#      bioenergy cropland, planted forest, protected land, pasture, or other land (restored or abandoned land
 #      and unprotected natural land; also cells where no class increases). Cells where food cropland covers 1 % of the
 #      cell or more in either scenario and changes by 1 percentage point or less are light grey.
 #   b: land changing use between MITI and MITI_PROT. Within each grid cell, every decreasing class is matched to the
@@ -13,7 +13,7 @@
 #      entering (right) each class.
 # Land classes (AIM-PLUM LC_area_share): 1 food cropland (incl. fallow), 2 bioenergy cropland, 3 pasture,
 # 4 natural forest, 5 planted forest, 6-8 restored or abandoned land, 9 other natural land.
-# Protected natural land: the protection target of each cell (MITI: target_bau; MITI_PROT: the larger of target_bau
+# Protected land: natural land under the protection target of each cell (MITI: target_bau; MITI_PROT: the larger of target_bau
 # and target_protect), applied to natural forest and other natural land of the cell.
 #   DATA_VERSION=261215 Rscript prog/main/figure_2.R
 source(file.path(dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)))), "main_common.R"))
@@ -106,7 +106,7 @@ change <- node_prot - node_miti
 
 category_labels <- c(cropland_gain = "Cropland increases", bioenergy = "Cropland decreases: bioenergy increases most",
                      planted_forest = "Cropland decreases: planted forest increases most",
-                     protected = "Cropland decreases: protected natural land increases most",
+                     protected = "Cropland decreases: protected land increases most",
                      pasture = "Cropland decreases: pasture increases most",
                      other = "Cropland decreases: other land increases most",
                      unchanged = sprintf("Cropland, change ≤%g%% of grid cell", threshold_pp))
@@ -156,7 +156,7 @@ panel_a <- wrap_elements(full = panel_a_map) / panel_a_legend + plot_layout(heig
 
 merged_labels <- c(cropland = "Cropland", bioenergy = "Bioenergy\ncropland", planted_forest = "Planted forest",
                    pasture = "Pasture", natural = "Natural land", restored = "Restored /\nabandoned land",
-                   protected = "Protected\nnatural land")
+                   protected = "Protected\nland")
 merged_colours <- c(cropland = "#6A9FCF", bioenergy = "#E39150", planted_forest = "#4FA986", pasture = "#A68BC9",
                     natural = "#B5D29B", restored = "#E8D3A6", protected = "#6E6E6E")
 merge_nodes <- function(m) cbind(m[, c("cropland", "bioenergy", "planted_forest", "pasture")],
